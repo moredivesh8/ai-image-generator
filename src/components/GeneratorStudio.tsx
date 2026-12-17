@@ -157,7 +157,7 @@ export const GeneratorStudio: React.FC<GeneratorStudioProps> = ({
       }
     }
 
-    // 2. Kaggle GPU Diffusers Server
+    // 2. Direct Kaggle GPU Diffusers Server (works directly from Vercel or localhost)
     if (
       produced.length === 0 &&
       (engineMode === 'kaggle' || (engineMode === 'auto' && Boolean(kaggleUrl.trim()))) &&
@@ -165,22 +165,32 @@ export const GeneratorStudio: React.FC<GeneratorStudioProps> = ({
     ) {
       setStatusNote('Dispatching DreamShaper + IP-Adapter pipeline to Kaggle GPU...');
       try {
-        const res = await fetch('/api/generate', {
+        const payload = {
+          prompt,
+          negative_prompt: negativePrompt,
+          checkpoint,
+          seed,
+          steps,
+          cfg_scale: cfgScale,
+          batch_size: batchSize,
+          ip_adapter_scale: refImageDataUrl ? ipScale : 0,
+          reference_image_b64: refImageDataUrl,
+        };
+        const directRes = await fetch(`${kaggleUrl.replace(/\/$/, '')}/generate`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            prompt,
-            negative_prompt: negativePrompt,
-            checkpoint,
-            seed,
-            steps,
-            cfg_scale: cfgScale,
-            batch_size: batchSize,
-            ip_adapter_scale: refImageDataUrl ? ipScale : 0,
-            reference_image_b64: refImageDataUrl,
-            kaggle_url: kaggleUrl,
-          }),
-        });
+          body: JSON.stringify(payload),
+        }).catch(() => null);
+
+        const res =
+          directRes && directRes.ok
+            ? directRes
+            : await fetch('/api/generate', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ ...payload, kaggle_url: kaggleUrl }),
+              });
+
         if (res.ok) {
           const data = await res.json();
           if (Array.isArray(data.images) && data.images.length > 0) {
